@@ -16,10 +16,12 @@ import os
 import numpy as np
 from ai_edge_litert.interpreter import Interpreter
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 MODEL_PATH = os.environ.get("CAPSNET_MODEL", "weights/capsnet.tflite")
 MAX_BYTES = 5 * 1024 * 1024
+INDEX_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html")
 
 interpreter = Interpreter(model_path=MODEL_PATH, num_threads=1)
 interpreter.allocate_tensors()
@@ -29,7 +31,7 @@ _outputs = {tuple(o["shape"]): o["index"] for o in interpreter.get_output_detail
 _lengths_idx = _outputs[(1, 10)]
 _recon_idx = _outputs[(1, 28, 28, 1)]
 
-app = FastAPI(title="CapsNet MNIST API", version="1.1")
+app = FastAPI(title="CapsNet MNIST API", version="1.2")
 
 
 def preprocess(raw: bytes) -> np.ndarray:
@@ -45,6 +47,12 @@ def preprocess(raw: bytes) -> np.ndarray:
         img = ImageOps.invert(img)
     img = img.resize((28, 28), Image.LANCZOS)
     return (np.asarray(img, dtype=np.float32) / 255.0).reshape(1, 28, 28, 1)
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    """Drawing page: draw a digit with the mouse or a finger and see the prediction."""
+    return FileResponse(INDEX_HTML)
 
 
 @app.get("/health")
