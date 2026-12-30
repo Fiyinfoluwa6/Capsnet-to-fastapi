@@ -112,6 +112,10 @@ Using Kiro didn't mean skipping the learning. I spent less time fighting version
 
 ## Can this work in the real world?
 
+**You've probably already used a much bigger version of this.** Take a photo of a handwritten note, upload it to an AI assistant like Claude or Gemini, and ask what it says. You get the text back, typed out and ready to copy, edit or search. My project does a tiny piece of that job: it reads one handwritten character at a time, and only digits.
+
+The assistants don't use capsule networks. They use far larger vision models, built on the transformer architecture and trained on huge amounts of text and images. They read whole lines at once and use context to fill in messy letters, the way you'd guess a smudged word from the sentence around it. The core idea is the same, though: turn the pixels of handwriting into a prediction of which characters they show. Building the small version helped me understand what has to happen inside the big one. It also showed me why preprocessing matters, because a model can only read writing that looks like what it learned from.
+
 **Digit recognition itself is a real, everyday problem.** Postal codes on envelopes, amounts on bank cheques, and handwritten numbers on forms and surveys are all versions of this task. The same setup (a trained model behind an API, plus a small front end) is how you'd put any image model into a product.
 
 **Capsule networks are interesting wherever the arrangement of parts matters.** Researchers have tried them on medical images, such as classifying brain tumours in MRI scans, where datasets are small and the shape of a structure matters. Other targets are recognizing objects seen from new angles, and separating overlapping objects. The original paper showed that a capsule network could tell apart two digits drawn on top of each other.
