@@ -1,4 +1,6 @@
-# I Trained a Capsule Network and Turned It into a Drawing App
+# The Tiny Version of How AI Reads Your Handwriting
+
+*I trained a capsule network to read handwritten digits, deployed it as a drawing app, and built it all with an AI coding agent.*
 
 I wanted to understand capsule networks properly, which meant more than reading about them. So I took an open-source implementation and got it running on current TensorFlow. Then I retrained it, wrapped it in an API, and deployed a small web app: you draw a digit with your mouse and the model guesses it.
 
