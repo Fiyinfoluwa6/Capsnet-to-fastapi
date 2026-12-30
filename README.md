@@ -5,9 +5,11 @@ A Capsule Network trained on handwritten digits (MNIST) and served as a web API 
 - **Model:** CapsNet from [Sabour, Frosst & Hinton, *Dynamic Routing Between Capsules* (NIPS 2017)](https://arxiv.org/abs/1710.09829), ported to TensorFlow 2.15
 - **Accuracy:** 99.22% on the 10,000 MNIST test images (78 errors) after 5 epochs on CPU
 - **Serving:** FastAPI + TFLite (LiteRT runtime), about 145 MB RAM and about 11 ms per request
+- **Drawing app:** open the server's root URL (`/`) and draw a digit with your mouse or finger
 - **Live API:** https://capsnet-api.onrender.com (interactive docs at [`/docs`](https://capsnet-api.onrender.com/docs))
 
 Contents:
+[Drawing app](#drawing-app) ·
 [Quick start](#quick-start) ·
 [API reference](#api-reference) ·
 [How a capsule network works](#how-a-capsule-network-works) ·
@@ -18,6 +20,25 @@ Contents:
 [Repo layout](#repository-layout) ·
 [Limitations](#limitations) ·
 [Credits](#credits-and-license)
+
+---
+
+## Drawing app
+
+Open the server's root URL, for example `http://localhost:8000/` or `https://<your-service>.onrender.com/`. Then draw a digit with your mouse, or with a finger on a phone. The prediction updates each time you lift the pen. You can also untick that option and press **Predict**.
+
+![Drawing app](docs/drawing-app.png)
+
+The page shows the predicted digit, all ten capsule lengths as bars, the 28×28 image actually sent to the model, and the decoder's reconstruction.
+
+**MNIST-style preprocessing in the browser.** MNIST digits are about 20 px tall and centered by center of mass in a 28×28 square. A freehand drawing usually isn't, so before sending it the page (`api/static/index.html`):
+1. crops the drawing to the bounding box of the ink,
+2. scales it so its longest side is 20 px, keeping the aspect ratio,
+3. shifts it so its center of mass sits at the center of the 28×28 image.
+
+Without these steps, small or off-center drawings are misread much more often. The `/predict` endpoint itself is unchanged.
+
+The page is a single HTML file with no build step and no external libraries. FastAPI serves it from the same origin as the API, so no CORS setup is needed.
 
 ---
 
@@ -243,7 +264,7 @@ The most common mistakes are 7 → 2 (11 times), 6 → 5 (9), 3 → 5 (6) and 9 
 python -m venv .venv-api && source .venv-api/bin/activate
 pip install -r api/requirements.txt          # ai-edge-litert, numpy<2, pillow, fastapi, uvicorn, python-multipart
 uvicorn api.app:app --host 0.0.0.0 --port 8000
-# open http://localhost:8000/docs  or:
+# open http://localhost:8000/ to draw, http://localhost:8000/docs for the API, or:
 curl -F "file=@digit.png" localhost:8000/predict
 ```
 Set the environment variable `CAPSNET_MODEL` to serve a different `.tflite` file. The default is `weights/capsnet.tflite`.
@@ -289,7 +310,8 @@ To update the model, retrain, re-export `weights/capsnet.tflite`, and push. Rend
 
 ```
 ├── api/
-│   ├── app.py              FastAPI app: /health, /predict (TFLite + LiteRT)
+│   ├── app.py              FastAPI app: / (drawing page), /health, /predict (TFLite + LiteRT)
+│   ├── static/index.html   Drawing page (canvas + MNIST-style preprocessing)
 │   ├── export_tflite.py    Convert Keras .h5 weights to .tflite
 │   ├── test_api.py         Smoke test (no TensorFlow needed)
 │   └── requirements.txt    Serving dependencies
@@ -312,7 +334,7 @@ To update the model, retrain, re-export `weights/capsnet.tflite`, and push. Rend
 ## Limitations
 
 - **Digits only.** The model knows the ten MNIST classes. It can't say "not a digit", and any image gets *some* digit. Use `confidence` (capsule length) as a rough out-of-distribution signal.
-- **MNIST style.** It works best on a single centered digit with thick strokes. Off-center, thin, or very small digits are less reliable, because preprocessing only resizes the image and doesn't crop or center it.
+- **MNIST style.** It works best on a single centered digit with thick strokes. The drawing page crops and centers drawings for you, but images posted straight to `/predict` are only resized. Off-center, thin, or very small digits sent that way are less reliable.
 - **No separate validation set.** Following the original code, the test set doubles as the validation set for checkpointing. The reported numbers come from the final epoch, which was also the best one.
 - **Short training run.** It ran for 5 epochs compared with 50 in the original repo.
 - **Public and unauthenticated.** The API has no auth or rate limiting. Add them before exposing it anywhere sensitive.

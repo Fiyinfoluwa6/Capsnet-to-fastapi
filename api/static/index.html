@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CapsNet digit drawer</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --text:#e6e6e6; --muted:#9aa0aa; --accent:#4f9dff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display:flex; flex-wrap:wrap; gap:20px; }
+  .panel { background:var(--panel); border-radius:12px; padding:16px; }
+  #pad { background:#000; border-radius:8px; touch-action:none; cursor:crosshair; display:block; width:280px; height:280px; }
+  .buttons { display:flex; gap:8px; margin-top:12px; }
+  button { flex:1; padding:10px; border:0; border-radius:8px; font-size:1rem; cursor:pointer; background:#2a2f3a; color:var(--text); }
+  button.primary { background:var(--accent); color:#fff; }
+  .result { flex:1; min-width:280px; }
+  #digit { font-size: 4.5rem; font-weight: 700; line-height:1; }
+  #conf { color: var(--muted); margin: 4px 0 16px; }
+  .bars { display:grid; grid-template-columns: 16px 1fr 48px; gap:4px 8px; align-items:center; font-variant-numeric: tabular-nums; }
+  .bar { height:14px; background:#2a2f3a; border-radius:4px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--accent); width:0; transition: width .15s; }
+  .bar.top > div { background:#3ccf7a; }
+  .imgs { display:flex; gap:16px; margin-top:16px; color:var(--muted); font-size:.85rem; }
+  .imgs canvas, .imgs img { width:84px; height:84px; image-rendering: pixelated; background:#000; border-radius:4px; display:block; margin-top:4px; }
+  #status { color:var(--muted); font-size:.85rem; margin-top:8px; min-height:1.2em; }
+  label { color:var(--muted); font-size:.9rem; display:flex; align-items:center; gap:6px; margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Draw a digit (0–9)</h1>
+  <p class="sub">A Capsule Network trained on MNIST predicts it as you draw. <a href="/docs" style="color:var(--accent)">API docs</a></p>
+
+  <div class="grid">
+    <div class="panel">
+      <canvas id="pad" width="280" height="280"></canvas>
+      <div class="buttons">
+        <button id="clear">Clear</button>
+        <button id="predict" class="primary">Predict</button>
+      </div>
+      <label><input type="checkbox" id="live" checked> Predict when I lift the pen</label>
+      <div id="status"></div>
+    </div>
+
+    <div class="panel result">
+      <div id="digit">–</div>
+      <div id="conf">Draw something to start</div>
+      <div class="bars" id="bars"></div>
+      <div class="imgs">
+        <div>Model input (28×28)<canvas id="small" width="28" height="28"></canvas></div>
+        <div>Reconstruction<img id="recon" alt=""></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const pad = document.getElementById('pad');
+const ctx = pad.getContext('2d');
+const small = document.getElementById('small');
+const sctx = small.getContext('2d', { willReadFrequently: true });
+const statusEl = document.getElementById('status');
+let drawing = false, last = null, hasInk = false, busy = false, pending = false;
+
+// Bars for the 10 digit capsules
+const barsEl = document.getElementById('bars');
+const bars = [];
+for (let d = 0; d < 10; d++) {
+  const label = document.createElement('div'); label.textContent = d;
+  const bar = document.createElement('div'); bar.className = 'bar';
+  const fill = document.createElement('div'); bar.appendChild(fill);
+  const val = document.createElement('div'); val.textContent = '';
+  barsEl.append(label, bar, val);
+  bars.push({ bar, fill, val });
+}
+
+function clearPad() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, pad.width, pad.height);
+  sctx.fillStyle = '#000'; sctx.fillRect(0, 0, 28, 28);
+  hasInk = false;
+  document.getElementById('digit').textContent = '–';
+  document.getElementById('conf').textContent = 'Draw something to start';
+  document.getElementById('recon').removeAttribute('src');
+  bars.forEach(b => { b.fill.style.width = 0; b.val.textContent = ''; b.bar.classList.remove('top'); });
+  statusEl.textContent = '';
+}
+clearPad();
+
+// Drawing: white strokes on black, like MNIST
+function pos(e) {
+  const r = pad.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * pad.width / r.width, y: (e.clientY - r.top) * pad.height / r.height };
+}
+pad.addEventListener('pointerdown', e => {
+  drawing = true; last = pos(e); pad.setPointerCapture(e.pointerId);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(last.x, last.y, 9, 0, Math.PI * 2); ctx.fill();
+  hasInk = true;
+});
+pad.addEventListener('pointermove', e => {
+  if (!drawing) return;
+  const p = pos(e);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 18; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+  last = p;
+});
+function endStroke() {
+  if (!drawing) return;
+  drawing = false;
+  if (document.getElementById('live').checked) predict();
+}
+pad.addEventListener('pointerup', endStroke);
+pad.addEventListener('pointercancel', endStroke);
+
+// Turn the 280x280 drawing into an MNIST-style 28x28 image:
+// crop to the ink, scale the longest side to 20 px, then center by center of mass.
+function toMnist() {
+  const { data, width, height } = ctx.getImageData(0, 0, pad.width, pad.height);
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (data[(y * width + x) * 4] > 30) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return false;
+  const bw = maxX - minX + 1, bh = maxY - minY + 1;
+  const s = 20 / Math.max(bw, bh);
+  const w = bw * s, h = bh * s;
+
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = 28;
+  const t = tmp.getContext('2d', { willReadFrequently: true });
+  t.fillStyle = '#000'; t.fillRect(0, 0, 28, 28);
+  t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
+  t.drawImage(pad, minX, minY, bw, bh, (28 - w) / 2, (28 - h) / 2, w, h);
+
+  // Shift so the center of mass sits at the middle, as in MNIST.
+  const img = t.getImageData(0, 0, 28, 28).data;
+  let sum = 0, cx = 0, cy = 0;
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) {
+    const v = img[(y * 28 + x) * 4]; sum += v; cx += x * v; cy += y * v;
+  }
+  const dx = Math.round(13.5 - cx / sum), dy = Math.round(13.5 - cy / sum);
+  sctx.fillStyle = '#000'; sctx.fillRect(0, 0, 28, 28);
+  sctx.drawImage(tmp, dx, dy);
+  return true;
+}
+
+async function predict() {
+  if (!hasInk) { statusEl.textContent = 'Draw a digit first.'; return; }
+  if (busy) { pending = true; return; }
+  busy = true;
+  try {
+    toMnist();
+    const blob = await new Promise(r => small.toBlob(r, 'image/png'));
+    const form = new FormData(); form.append('file', blob, 'digit.png');
+    statusEl.textContent = 'Predicting… (the first request can take up to a minute if the server was asleep)';
+    const t0 = performance.now();
+    const res = await fetch('/predict?reconstruction=true', { method: 'POST', body: form });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + await res.text());
+    const r = await res.json();
+    showResult(r);
+    statusEl.textContent = 'Answered in ' + Math.round(performance.now() - t0) + ' ms';
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+  } finally {
+    busy = false;
+    if (pending) { pending = false; predict(); }
+  }
+}
+
+function showResult(r) {
+  document.getElementById('digit').textContent = r.digit;
+  const c = r.confidence;
+  document.getElementById('conf').textContent =
+    'Capsule length ' + c.toFixed(2) + (c < 0.5 ? ' (unsure, try drawing it bigger or clearer)' : '');
+  for (let d = 0; d < 10; d++) {
+    const v = r.capsule_lengths[d];
+    bars[d].fill.style.width = (v * 100) + '%';
+    bars[d].val.textContent = v.toFixed(2);
+    bars[d].bar.classList.toggle('top', d === r.digit);
+  }
+  document.getElementById('recon').src = 'data:image/png;base64,' + r.reconstruction_png_base64;
+}
+
+document.getElementById('clear').onclick = clearPad;
+document.getElementById('predict').onclick = predict;
+</script>
+</body>
+</html>
