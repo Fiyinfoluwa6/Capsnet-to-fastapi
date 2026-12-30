@@ -1,0 +1,6 @@
+.git
+result
+**/__pycache__
+weights/trained_model.h5
+training
+docs

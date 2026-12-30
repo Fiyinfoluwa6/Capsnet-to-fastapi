@@ -1,0 +1,9 @@
+tensorflow-cpu==2.15.*
+numpy<2
+scipy
+pandas
+matplotlib
+pillow
+fastapi
+uvicorn[standard]
+python-multipart
