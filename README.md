@@ -166,6 +166,14 @@ Below, the top five rows are real test digits and the bottom five are the decode
 
 ## Training
 
+### Training notebook
+
+[`notebooks/train_capsnet.ipynb`](notebooks/train_capsnet.ipynb) walks through the whole training process with explanations: installing the libraries, the MNIST dataset, each capsule building block, the losses, training, evaluation, and the TFLite export.
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Fiyinfoluwa6/Capsnet-to-fastapi/blob/main/notebooks/train_capsnet.ipynb)
+
+The notebook defines the model with plain TensorFlow ops, so it runs on both Keras 2 (TensorFlow 2.15) and Keras 3 (tested on TensorFlow 2.22, as on Colab). Set `QUICK_RUN = True` in the settings cell for a one-minute test run.
+
 ### Setup
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -323,6 +331,8 @@ To update the model, retrain, re-export `weights/capsnet.tflite`, and push. Rend
 ├── weights/
 │   ├── trained_model.h5    Keras weights, 99.22% test accuracy (33 MB)
 │   └── capsnet.tflite      Serving model (33 MB)
+├── notebooks/
+│   └── train_capsnet.ipynb  Step-by-step training notebook (Colab-ready)
 ├── docs/                   Training log, curves, reconstruction and manipulation images
 ├── Dockerfile              Slim serving image
 ├── render.yaml             Render blueprint
